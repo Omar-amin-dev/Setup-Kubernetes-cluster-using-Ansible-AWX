@@ -1,0 +1,40 @@
+---
+- name: Install HAProxy
+  apt:
+    name: haproxy
+    state: present
+    update_cache: yes
+
+- name: Configure HAProxy (master-1 only at first; masters are appended on join)
+  copy:
+    dest: /etc/haproxy/haproxy.cfg
+    content: |
+      global
+        log /dev/log local0
+        maxconn 2000
+        daemon
+
+      defaults
+        log global
+        mode tcp
+        option tcplog
+        timeout connect 5000ms
+        timeout client  50000ms
+        timeout server  50000ms
+
+      frontend k8s-api
+        bind *:8443
+        mode tcp
+        default_backend k8s-masters
+
+      backend k8s-masters
+        mode tcp
+        balance roundrobin
+        option tcp-check
+        server master-1 192.168.56.30:6443 check fall 3 rise 2
+
+- name: Enable and start HAProxy
+  systemd:
+    name: haproxy
+    enabled: yes
+    state: restarted

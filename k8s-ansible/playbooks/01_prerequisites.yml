@@ -1,0 +1,7 @@
+---
+- name: K8s Prerequisites
+  hosts: all
+  become: true
+  roles:
+    - role: "{{ playbook_dir }}/../roles/common"
+    - role: "{{ playbook_dir }}/../roles/k8s_prerequisites"

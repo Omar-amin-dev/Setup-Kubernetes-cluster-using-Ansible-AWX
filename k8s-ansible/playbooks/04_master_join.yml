@@ -1,0 +1,20 @@
+---
+- name: Join master-2 and master-3 to cluster
+  hosts: master-2,master-3
+  become: true
+  serial: 1
+  tasks:
+    - name: Fetch fresh join command from master-1
+      shell: |
+        JOIN_CMD=$(ssh -o StrictHostKeyChecking=no root@192.168.56.30 "kubeadm token create --print-join-command")
+        CERT=$(ssh -o StrictHostKeyChecking=no root@192.168.56.30 "kubeadm init phase upload-certs --upload-certs 2>/dev/null | tail -1")
+        echo "${JOIN_CMD} --control-plane --certificate-key ${CERT}"
+      register: master_join_cmd_result
+      delegate_to: localhost
+
+    - name: Set join command fact
+      set_fact:
+        master_join_cmd: "{{ master_join_cmd_result.stdout }}"
+
+    - include_role:
+        name: "{{ playbook_dir }}/../roles/k8s_master_join"

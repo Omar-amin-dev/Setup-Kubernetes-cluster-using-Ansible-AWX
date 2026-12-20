@@ -1,0 +1,17 @@
+---
+- name: Join workers to cluster
+  hosts: Workers          # case-sensitive: must match the AWX group name
+  become: true
+  serial: 1
+  tasks:
+    - name: Fetch fresh worker join command from master-1
+      shell: ssh -o StrictHostKeyChecking=no root@192.168.56.30 "kubeadm token create --print-join-command"
+      register: worker_join_cmd_result
+      delegate_to: localhost
+
+    - name: Set join command fact
+      set_fact:
+        worker_join_cmd: "{{ worker_join_cmd_result.stdout }}"
+
+    - include_role:
+        name: "{{ playbook_dir }}/../roles/k8s_worker_join"

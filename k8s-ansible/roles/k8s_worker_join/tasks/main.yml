@@ -1,0 +1,34 @@
+---
+- name: Check if already joined
+  stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: already_joined
+
+- name: Verify API server is reachable before joining
+  uri:
+    url: "https://192.168.56.30:8443/healthz"
+    validate_certs: no
+    status_code: [200, 401, 403]
+  register: api_check
+  retries: 10
+  delay: 10
+  until: api_check.status is defined
+  when: not already_joined.stat.exists
+
+- name: Run worker join command
+  command: "{{ worker_join_cmd }} --node-name={{ ansible_hostname }}"
+  when: not already_joined.stat.exists
+  register: join_result
+  retries: 2
+  delay: 15
+  until: join_result.rc == 0
+
+# SIMPLIFIED: runs kubectl directly on master-1 (the earlier version SSH'd from master-1 to itself)
+- name: Wait for node to become Ready
+  shell: kubectl get node {{ ansible_hostname }} -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+  delegate_to: master-1
+  register: node_ready_check
+  retries: 20
+  delay: 15
+  until: node_ready_check.stdout == "True"
+  ignore_errors: yes

@@ -1,0 +1,6 @@
+---
+- name: Setup HAProxy on master-1
+  hosts: master-1
+  become: true
+  tasks:
+    - import_tasks: ../roles/common/tasks/haproxy.yml

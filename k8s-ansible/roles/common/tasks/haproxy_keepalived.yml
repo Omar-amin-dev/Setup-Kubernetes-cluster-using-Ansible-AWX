@@ -1,0 +1,82 @@
+---
+- name: Get host-only IP
+  shell: ip addr show | grep '192.168.56' | awk '{print $2}' | cut -d'/' -f1
+  register: node_ip
+  changed_when: false
+
+- name: Install HAProxy and Keepalived
+  apt:
+    name:
+      - haproxy
+      - keepalived
+    state: present
+    update_cache: yes
+
+- name: Configure HAProxy (same on all masters)
+  copy:
+    dest: /etc/haproxy/haproxy.cfg
+    content: |
+      global
+        log /dev/log local0
+        maxconn 2000
+        daemon
+
+      defaults
+        log global
+        mode tcp
+        option tcplog
+        timeout connect 5000ms
+        timeout client  50000ms
+        timeout server  50000ms
+
+      frontend k8s-api
+        bind *:8443
+        mode tcp
+        default_backend k8s-masters
+
+      backend k8s-masters
+        mode tcp
+        balance roundrobin
+        option tcp-check
+        server master-1 192.168.56.30:6443 check fall 3 rise 2
+        server master-2 192.168.56.31:6443 check fall 3 rise 2
+        server master-3 192.168.56.32:6443 check fall 3 rise 2
+
+- name: Enable and restart HAProxy
+  systemd:
+    name: haproxy
+    enabled: yes
+    state: restarted
+
+- name: Configure Keepalived
+  copy:
+    dest: /etc/keepalived/keepalived.conf
+    content: |
+      vrrp_script chk_haproxy {
+        script "/usr/bin/killall -0 haproxy"
+        interval 2
+        weight 2
+      }
+
+      vrrp_instance VI_1 {
+        interface enp0s8
+        state {{ 'MASTER' if node_ip.stdout == '192.168.56.30' else 'BACKUP' }}
+        priority {{ 110 if node_ip.stdout == '192.168.56.30' else (105 if node_ip.stdout == '192.168.56.31' else 100) }}
+        virtual_router_id 51
+        authentication {
+          auth_type PASS
+          auth_pass k8s_vip_pass
+        }
+        virtual_ipaddress {
+          192.168.56.50
+        }
+        track_script {
+          chk_haproxy
+        }
+      }
+
+- name: Enable and restart Keepalived
+  systemd:
+    name: keepalived
+    enabled: yes
+    state: restarted

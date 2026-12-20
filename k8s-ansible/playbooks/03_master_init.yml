@@ -1,0 +1,6 @@
+---
+- name: Initialize First Master Node
+  hosts: master-1
+  become: true
+  roles:
+    - role: "{{ playbook_dir }}/../roles/k8s_master_init"
